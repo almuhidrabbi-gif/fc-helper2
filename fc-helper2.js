@@ -1,267 +1,380 @@
-(()=>{const ID='alMuhidDock',SK='al_muhid_cfg_v1',TK='al_muhid_theme_v1';
-let dock=document.getElementById(ID);if(dock){dock.style.display='flex';return;}
+(function () {
+  'use strict';
 
-const DEF={
-  bn:'',en:'',nid:'',faBn:'',faEn:'',moBn:'',moEn:'',mob:'',age:'',
-  mar:'বিবাহিত',rel:'ইসলাম',
-  ward:'ওয়ার্ড নং ০১',post:'2270',addr:'',
-  own:'নিজ',bank:'সোনালী ব্যাংক',branch:'গৌরীপুর শাখা',
-  clip:'',members:''
-};
-const ld=()=>{try{return{...DEF,...JSON.parse(localStorage[SK]||'{}')}}catch{return{...DEF}}};
-const sv=v=>localStorage[SK]=JSON.stringify(v);
+  const WIDGET_ID = 'fc-helper2-widget';
+  const OLD = document.getElementById(WIDGET_ID);
+  if (OLD) OLD.remove();
 
-const bn2en=s=>String(s||'').replace(/[০-৯]/g,c=>'0123456789'['০১২৩৪৫৬৭৮৯'.indexOf(c)]);
-const norm=s=>bn2en(s).replace(/\s+/g,' ').trim().toLowerCase();
-const fire=e=>{['input','change','blur'].forEach(t=>e.dispatchEvent(new Event(t,{bubbles:true})))};
+  // ================= ডিফল্ট কনফিগারেশন ও প্রিসেট =================
+  const DEFAULT_CFG = {
+    theme: 'oled', // 'oled' | 'sage'
+    postCode: '2270',
+    village: '',
+    ward: '',
+    bankBranch: 'গৌরীপুর শাখা',
+    sameAddress: true,
+    agreeTerms: true,
+    // অর্থ ব্যবহার (মোট সর্বোচ্চ ২৫০০ টাকা)
+    useFood: '1500',
+    useMedical: '500',
+    useEdu: '500',
+    useHouse: '0',
+    useCloth: '0',
+    useIncome: '0',
+    useSaving: '0',
+    useLoan: '0',
+    useOther: '0',
+  };
 
-const labelOf=e=>{
-  if(e.id){const l=document.querySelector(`label[for="${CSS.escape(e.id)}"]`);if(l)return l.innerText;}
-  const w=e.closest('.form-group,.mb-3,.field,.row,div,tr');
-  return w?.querySelector('label,.form-label')?.innerText||e.getAttribute('aria-label')||e.placeholder||e.name||'';
-};
-const findEl=(keys,sel='input,textarea,select')=>{
-  const ks=(Array.isArray(keys)?keys:[keys]).map(norm);
-  return[...document.querySelectorAll(sel)].find(e=>e.offsetParent!==null&&ks.some(k=>norm(labelOf(e)).includes(k)));
-};
-const setVal=(e,v)=>{
-  if(!e||(v===undefined||v===null||v===''))return false;
-  const p=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
-  const d=Object.getOwnPropertyDescriptor(p,'value');
-  d?.set?d.set.call(e,String(v)):e.value=String(v);
-  fire(e);return true;
-};
-const selOpt=(e,t)=>{
-  if(!e||!t)return false;
-  const trg=norm(t);
-  if(e.tagName==='SELECT'){
-    const o=[...e.options].find(x=>{const tx=norm(x.textContent);return tx===trg||tx.includes(trg);});
-    if(o){e.value=o.value;fire(e);return true;}
+  function loadCfg() {
+    try {
+      return { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem('fc_helper2_cfg') || '{}') };
+    } catch {
+      return { ...DEFAULT_CFG };
+    }
+  }
+  function saveCfg(c) {
+    localStorage.setItem('fc_helper2_cfg', JSON.stringify(c));
+  }
+  let cfg = loadCfg();
+
+  const GEMINI_PROMPT = `Extract details from the uploaded Bangladeshi NID or Birth Certificate image(s).
+Return in this EXACT plaintext format for each person:
+
+নাম: [Bangla Name]
+Name: [ENGLISH NAME IN ALL CAPS]
+পিতা: [Father Name in Bangla]
+মাতা: [Mother Name in Bangla]
+জন্ম তারিখ: [DD/MM/YYYY]
+NID: [English digits]`;
+// ================= Vue / Vuetify হেল্পার ফাংশন =================
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function setVal(el, val) {
+    if (!el || val === undefined || val === null || val === '') return false;
+    el.focus();
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(el, String(val));
+    else el.value = String(val);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+    el.blur();
+    return true;
+  }
+
+  function setCheck(id, state = true) {
+    const el = document.getElementById(id);
+    if (!el) return false;
+    if (el.checked !== state) el.click();
+    return true;
+  }
+
+  async function selectVuetify(inputId, queryText) {
+    const input = document.getElementById(inputId);
+    if (!input || !queryText) return false;
+    const slot = input.closest('.v-input__slot');
+    if (slot) slot.click();
+    else input.click();
+    await sleep(220);
+
+    if (!input.readOnly) {
+      setVal(input, queryText);
+      await sleep(300);
+    }
+    const items = Array.from(document.querySelectorAll('.v-menu__content.menuable__content__active .v-list-item, .v-select-list .v-list-item'));
+    const match = items.find((i) => i.innerText.trim().toLowerCase().includes(queryText.trim().toLowerCase()));
+    if (match) {
+      match.click();
+      await sleep(150);
+      return true;
+    }
     return false;
   }
-  e.click();
-  setTimeout(()=>{
-    const m=[...document.querySelectorAll('[role="option"],li,.option,.dropdowconst parseClip=raw=>{
-  const lines=String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-  const out={};
-  for(const l of lines){
-    const cl=bn2en(l);
-    const val=l.split(/[:：]/).slice(1).join(':').trim();
-    if(/বাংলা\s*নাম|নাম\s*\(বাংলা\)/i.test(l)&&val)out.bn=val;
-    else if(/ইংরেজি\s*নাম|name/i.test(l)&&val)out.en=val;
-    else if(/পিতার\s*নাম.*বাংলা/i.test(l)&&val)out.faBn=val;
-    else if(/মাতার\s*নাম.*বাংলা/i.test(l)&&val)out.moBn=val;
-    else if(/মোবাইল|ফোন/i.test(l)){const m=cl.match(/01\d{9}/);if(m)out.mob=m[0];}
-    const nid=cl.match(/\b\d{10,17}\b/);
-    if(nid&&!out.nid)out.nid=nid[0];
+
+  // ================= বাংলা/ইংরেজি NID ও Google Lens পার্সার =================
+  function parseText(raw) {
+    const bnToEn = (s) => s.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+    const text = bnToEn(raw || '');
+    const grab = (re) => {
+      const m = text.match(re);
+      return m ? m[1].trim() : '';
+    };
+    return {
+      nameBn: grab(/(?:^|\n)\s*নাম\s*[:\-]\s*(.+)/i),
+      nameEn: grab(/(?:^|\n)\s*Name\s*[:\-]\s*(.+)/i).toUpperCase(),
+      fatherBn: grab(/(?:^|\n)\s*(?:পিতা|পিতার নাম|Father)\s*[:\-]\s*(.+)/i),
+      motherBn: grab(/(?:^|\n)\s*(?:মাতা|মাতার নাম|Mother)\s*[:\-]\s*(.+)/i),
+      dob: grab(/(?:জন্ম\s*তারিখ|DOB|Date of Birth)\s*[:\-]\s*(\d{2}[\/\-]\d{2}[\/\-]\d{4})/i).replace(/-/g, '/'),
+      nid: grab(/(?:NID|জন্মনিবন্ধন|আইডি)\s*[:\-]\s*(\d{10,17})/i) || grab(/\b(\d{17}|\d{13}|\d{10})\b/),
+      mobile: grab(/(?:মোবাইল|Mobile|Phone)\s*[:\-]\s*(01\d{9})/i) || grab(/\b(01[3-9]\d{8})\b/),
+    };
   }
-  return out;
-};
-
-const status=msg=>{const s=dock?.querySelector('#amSt');if(s)s.textContent=msg;};
-
-const fillStep1=c=>{
-  if(c.bn)setVal(findEl(['সম্পূর্ণ নাম (বাংলা)','name_bn']),c.bn);
-  if(c.en)setVal(findEl(['সম্পূর্ণ নাম (ইংরেজি)','name_en']),c.en);
-  const nidEl=findEl(['জাতীয় পরিচিতি নম্বর','nid']);
-  if(nidEl&&c.nid&&!nidEl.value.trim())setVal(nidEl,c.nid);
-  selOpt(findEl(['লিঙ্গ'],'select,input'),'নারী');
-};
-const fillStep2=c=>{
-  [['পিতার নাম (বাংলা)',c.faBn],['পিতার নাম (ইংরেজি)',c.faEn],['মাতার নাম (বাংলা)',c.moBn],['মাতার নাম (ইংরেজি)',c.moEn],['মোবাইল নম্বর',c.mob],['বয়স',c.age]]
-    .forEach(([k,v])=>{if(v)setVal(findEl([k]),v);});
-  selOpt(findEl(['বৈবাহিক অবস্থা'],'select,input'),c.mar);
-  selOpt(findEl(['ধর্ম'],'select,input'),c.rel);
-};
-const fillStep4=c=>{
-  selOpt(findEl(['ওয়ার্ড'],'select,input'),c.ward);
-  setVal(findEl(['পোস্ট কোড'],'input'),c.post||'2270');
-  if(c.addr)setVal(findEl(['গ্রাম/বাড়ি নং','গ্রাম'],'input,textarea'),c.addr);
-};
-const fillStep5=()=>{
-  selOpt(findEl(['পরিবারে হিজড়া সদস্য সংখ্যা'],'select,input'),'0');
-  selOpt(findEl(['প্রশিক্ষণ বা আর্থিক সুবিধা'],'select,input'),'না');
-  selOpt(findEl(['মোবাইল ব্যাংকিং'],'select,input'),'কোন হিসাব খোলা নাই');
-  ['বিদেশে বসবাসরত পরিবারের পুরুষ','বিদেশে বসবাসরত পরিবারের মহিলা','বিদেশে বসবাসরত পরিবারের হিজড়া']
-    .forEach(k=>selOpt(findEl([k],'select,input'),'0'));
-};
-const fillStep6=c=>{
-  selOpt(findEl(['অ্যাকাউন্টের মালিকানা'],'select,input'),c.own||'নিজ');
-  selOpt(findEl(['ব্যাংকের নাম'],'select,input'),c.bank||'সোনালী ব্যাংক');
-  setTimeout(()=>selOpt(findEl(['ব্যাংক শাখার নাম'],'select,input'),c.branch||'গৌরীপুর শাখা'),280);
-};
-const fillStep7=()=>{
-  const dm={'ক্ষুদ্র নৃগোষ্ঠী':'না','অবস্থান':'পৌরসভা','মালিকানা':'নিজস্ব','পৃথক রান্নাঘর':'না','পৃথক খাবার ঘর':'না','ছাদ':'টিন/কাঠ','দেয়াল':'টিন/কাঠের','খাবার পানি':'টিউবওয়েল','জ্বালানি':'খড়/পাতা','এলপিজি':'০ কেজি','পায়খানা':'স্যানিটারি','বিদ্যুৎ':'জাতীয় গ্রিড','জমি':'০.৫০','বিদেশ থেকে অর্থ':'না','শ্রম':'অকৃষি','ডিজেল':'০ কেজি'};
-  document.querySelectorAll('select').forEach(s=>{
-    if(!s.offsetParent)return;
-    const l=norm(labelOf(s));
-    for(const[k,v]of Object.entries(dm))if(l.includes(norm(k))){selOpt(s,v);break;}
-  });
-  const cb=['ঢালাই','মাটি','মোবাইল ফোন','ঘড়ি','টিউবওয়েল','বৈদ্যুতিক পাখা'];
-  document.querySelectorAll('input[type="checkbox"]').forEach(x=>{
-    if(!x.offsetParent)return;
-    const l=norm(labelOf(x)||x.parentElement?.innerText||'');
-    if(cb.some(k=>l.includes(norm(k)))&&!x.checked){x.click();fire(x);}
-  });
-};
-const fillStep8=c=>{
-  const rows=bn2en(c.members||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(l=>({
-    a:+(l.match(/\b\d{1,2}\b/)||[])[0]||null,
-    g:/ছেলে|পুরুষ|male/i.test(l)?'পুরুষ':(/মেয়ে|নারী|female/i.test(l)?'নারী':null)
-  }));
-  const cards=[...document.querySelectorAll('div,section')].filter(e=>/সদস্য\s*-\s*\d+/.test(e.innerText||'')&&e.querySelector('select'));
-  cards.forEach((cd,i)=>{
-    const ss=[...cd.querySelectorAll('select')];
-    const G=k=>ss.find(s=>norm(labelOf(s)).includes(norm(k)));
-    const inc=[...cd.querySelectorAll('input')].find(x=>norm(labelOf(x)).includes('আয়'));
-    if(i===0||/সদস্য\s*-\s*১/.test(cd.innerText)){
-      selOpt(G('পেশা'),'গৃহিণী');selOpt(G('স্বাস্থ্য'),'কর্মক্ষম');setVal(inc,'0');
-      const lit=G('পড়তে লিখতে');
-      if(lit&&norm(lit.selectedOptions?.[0]?.textContent||'').includes('কোনোটিই'))selOpt(G('শিক্ষাগত যোগ্যতা'),'নিরক্ষর');
-      clickNoRadios(cd);return;
+// ================= উইজেট CSS =================
+  const style = document.createElement('style');
+  style.textContent = `
+    #${WIDGET_ID} {
+      position: fixed; top: 64px; right: 16px; width: 325px; z-index: 999999;
+      font-family: 'Segoe UI', system-ui, sans-serif; border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.4); overflow: hidden;
+      font-size: 12px;
     }
-    const r=rows[i-1]||{};
-    if(r.g)selOpt(G('লিঙ্গ'),r.g);
-    selOpt(G('ধর্ম'),'ইসলাম');
-    if(r.a!==null&&r.a<18)selOpt(G('বৈবাহিক'),'অবিবাহিত');
-    if(r.a!==null&&r.a<5){
-      selOpt(G('পড়তে লিখতে'),'কোনোটিই');
-      selOpt(G('শিক্ষাগত যোগ্যতা'),'নিরক্ষর');
-      selOpt(G('পেশা'),'প্রযোজ্য নয়');
-      selOpt(G('স্বাস্থ্য'),'সম্পুর্ন অক্ষম');
-      setVal(inc,'0');
+    #${WIDGET_ID}.theme-oled { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; }
+    #${WIDGET_ID}.theme-sage { background: #f2f7f4; color: #1e293b; border: 1px solid #8fa998; }
+    .am-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: #1c3b68; color: #fff; cursor: move; user-select: none;
     }
-    clickNoRadios(cd);
+    .am-title { font-weight: 700; font-size: 13px; letter-spacing: 0.3px; }
+    .am-icon {
+      background: transparent; border: none; color: #fff; cursor: pointer;
+      font-size: 14px; padding: 2px 6px; border-radius: 4px;
+    }
+    .am-icon:hover { background: rgba(255,255,255,0.2); }
+    .am-body { padding: 10px; display: flex; flex-direction: column; gap: 7px; max-height: 78vh; overflow-y: auto; }
+    .am-row { display: flex; gap: 6px; }
+    .am-ta, .am-in {
+      width: 100%; box-sizing: border-box; border-radius: 6px; padding: 6px 8px;
+      font-size: 12px; border: 1px solid #475569; outline: none;
+    }
+    .am-ta { height: 82px; resize: vertical; }
+    .theme-oled .am-ta, .theme-oled .am-in { background: #1e293b; color: #f8fafc; border-color: #475569; }
+    .theme-sage .am-ta, .theme-sage .am-in { background: #fff; color: #0f172a; border-color: #cbd5e1; }
+    .am-btn {
+      flex: 1; padding: 7px 8px; border: none; border-radius: 6px; font-size: 11.5px;
+      font-weight: 600; cursor: pointer; transition: filter 0.15s;
+    }
+    .am-btn:hover { filter: brightness(1.08); }
+    .am-blue { background: #1976d2; color: #fff; }
+    .am-green { background: #16a34a; color: #fff; }
+    .am-amber { background: #d97706; color: #fff; }
+    .am-gray { background: #334155; color: #f1f5f9; }
+    .theme-sage .am-gray { background: #dbe7df; color: #1e293b; }
+    .am-lbl { font-size: 11px; opacity: 0.85; display: block; margin-bottom: 2px; }
+    .am-status {
+      font-size: 11px; text-align: center; padding: 4px 8px; border-radius: 6px;
+      background: rgba(25,118,210,0.2); font-weight: 600;
+    }
+    .am-hide { display: none !important; }
+    .am-sec-title { font-size: 11px; font-weight: 700; opacity: 0.75; margin-top: 2px; }
+  `;
+  document.head.appendChild(style);
+// ================= উইজেট HTML তৈরি =================
+  const root = document.createElement('div');
+  root.id = WIDGET_ID;
+  root.className = cfg.theme === 'sage' ? 'theme-sage' : 'theme-oled';
+  root.innerHTML = `
+    <div class="am-head" id="am-drag">
+      <div class="am-title">⚡ AL MUHID Autofill</div>
+      <div>
+        <button class="am-icon" id="am-btn-set" title="সেটিংস">⚙️</button>
+        <button class="am-icon" id="am-btn-min" title="মিনিমাইজ">−</button>
+        <button class="am-icon" id="am-btn-close" title="বন্ধ করুন">×</button>
+      </div>
+    </div>
+
+    <div class="am-body" id="am-main">
+      <div class="am-row">
+        <button class="am-btn am-amber" id="am-copy-p">📋 Prompt কপি</button>
+        <button class="am-btn am-gray" id="am-paste">Paste</button>
+        <button class="am-btn am-gray" id="am-clear">Clear</button>
+      </div>
+
+      <textarea class="am-ta" id="am-raw" placeholder="Gemini বা Google Lens থেকে কপি করা টেক্সট এখানে পেস্ট করুন..."></textarea>
+
+      <div class="am-sec-title">ধাপ অনুযায়ী অটোফিল</div>
+      <button class="am-btn am-blue" id="am-p1">১. যাচাইকরণ (নাম, NID, জন্ম তারিখ)</button>
+      <div class="am-row">
+        <button class="am-btn am-blue" id="am-p2">২. ব্যক্তিগত তথ্য</button>
+        <button class="am-btn am-green" id="am-p4">৪. যোগাযোগ ও ঠিকানা</button>
+      </div>
+      <div class="am-row">
+        <button class="am-btn am-green" id="am-p5">৫. ব্যাংক শাখা</button>
+        <button class="am-btn am-green" id="am-p9">৯. অর্থ ব্যবহার (২৫০০)</button>
+      </div>
+      <button class="am-btn am-gray" id="am-p11">১১. সম্মতি ও ঘোষণা চেক করুন</button>
+      <button class="am-btn am-amber" id="am-fill-all">🚀 সব ভিজিবল প্যানেল অটোফিল করুন</button>
+
+      <div class="am-status" id="am-status">প্রস্তুত</div>
+    </div>
+
+    <div class="am-body am-hide" id="am-settings">
+      <div>
+        <span class="am-lbl">থিম</span>
+        <div class="am-row">
+          <button class="am-btn am-gray" id="am-t-oled">Carbon OLED</button>
+          <button class="am-btn am-gray" id="am-t-sage">Material Sage</button>
+        </div>
+      </div>
+      <div><span class="am-lbl">পোস্ট কোড</span><input class="am-in" id="am-c-post" value="${cfg.postCode}"></div>
+      <div><span class="am-lbl">গ্রাম/বাড়ি নং</span><input class="am-in" id="am-c-vil" value="${cfg.village}" placeholder="যেমন: গৌরীপুর"></div>
+      <div><span class="am-lbl">ওয়ার্ড</span><input class="am-in" id="am-c-ward" value="${cfg.ward}" placeholder="যেমন: ওয়ার্ড ০১"></div>
+      <div><span class="am-lbl">ব্যাংক শাখার নাম</span><input class="am-in" id="am-c-br" value="${cfg.bankBranch}"></div>
+      <div class="am-row">
+        <div style="flex:1"><span class="am-lbl">খাদ্য</span><input class="am-in" id="am-c-food" type="number" value="${cfg.useFood}"></div>
+        <div style="flex:1"><span class="am-lbl">চিকিৎসা</span><input class="am-in" id="am-c-med" type="number" value="${cfg.useMedical}"></div>
+        <div style="flex:1"><span class="am-lbl">শিক্ষা</span><input class="am-in" id="am-c-edu" type="number" value="${cfg.useEdu}"></div>
+      </div>
+      <div class="am-row">
+        <button class="am-btn am-green" id="am-save">সেভ করুন</button>
+        <button class="am-btn am-gray" id="am-back">ফিরে যান</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(root);
+
+  const statusEl = document.getElementById('am-status');
+  const setStatus = (m) => { statusEl.textContent = m; };
+// ================= ড্র্যাগ ও UI কন্ট্রোল =================
+  const drag = document.getElementById('am-drag');
+  let dragging = false, dx = 0, dy = 0;
+  drag.addEventListener('mousedown', (e) => {
+    if (e.target.tagName === 'BUTTON') return;
+    dragging = true;
+    dx = e.clientX - root.getBoundingClientRect().left;
+    dy = e.clientY - root.getBoundingClientRect().top;
   });
-};
-const fillStep9=()=>{
-  [['খাদ্য ও পরিবারের ভরণপোষণ',1200],['চিকিৎসা',200],['সন্তানের শিক্ষা',100],['বাসস্থান নির্মাণ',200],['পোশাক/বস্ত্র',500],['আয়বর্ধক কর্মসূচি',100],['সঞ্চয়',100],['ঋণ পরিশোধ',100],['অন্যান্য',0]]
-    .forEach(([k,v])=>setVal(findEl([k],'input'),v));
-};const autoDetectFill=()=>{
-  const c=ld(),T=document.body.innerText||'';
-  if(/যাচাইকরণ/.test(T)&&/সম্পূর্ণ নাম/.test(T)){fillStep1(c);status('ধাপ ১ পূরণ হয়েছে');}
-  else if(/ব্যক্তিগত তথ্য/.test(T)&&/বৈবাহিক অবস্থা/.test(T)){fillStep2(c);status('ধাপ ২ পূরণ হয়েছে');}
-  else if(/ছবি ও সনাক্তকরণ/.test(T)){status('ধাপ ৩ স্কিপ (ম্যানুয়াল)');}
-  else if(/যোগাযোগের তথ্য/.test(T)&&/পোস্ট কোড/.test(T)){fillStep4(c);status('ধাপ ৪ পূরণ হয়েছে');}
-  else if(/বিস্তারিত/.test(T)&&/হিজড়া/.test(T)){fillStep5();status('ধাপ ৫ পূরণ হয়েছে');}
-  else if(/ব্যাংক\/এমএফএস/.test(T)){fillStep6(c);status('ধাপ ৬ পূরণ হয়েছে');}
-  else if(/যোগ্যতার অন্যান্য/.test(T)){fillStep7();status('ধাপ ৭ পূরণ হয়েছে');}
-  else if(/সদস্য - ১/.test(T)){fillStep8(c);status('ধাপ ৮ পূরণ হয়েছে');}
-  else if(/অর্থ ব্যবহার/.test(T)){fillStep9();status('ধাপ ৯ (২৫০০৳) পূরণ হয়েছে');}
-  else status('ধাপ শনাক্ত হয়নি — নিচের বাটন ব্যবহার করুন');
-};
-
-dock=document.createElement('div');dock.id=ID;
-dock.style.cssText='position:fixed;right:14px;bottom:14px;width:340px;max-width:94vw;min-width:240px;height:460px;min-height:46px;resize:both;overflow:hidden;z-index:999999;border-radius:12px;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,.45);font:12px/1.4 sans-serif';
-dock.innerHTML=`
-<div id="amHd" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#1e3a8a;color:#fff;cursor:move;user-select:none">
-  <b style="letter-spacing:.4px">AL MUHID</b>
-  <div style="display:flex;gap:5px">
-    <button id="amTh" title="Theme" style="border:0;border-radius:6px;padding:2px 7px;cursor:pointer;background:#3b82f6;color:#fff">🌓</button>
-    <button id="amSz" title="Size" style="border:0;border-radius:6px;padding:2px 7px;cursor:pointer;background:#3b82f6;color:#fff">⤢</button>
-    <button id="amMn" title="Minimize" style="border:0;border-radius:6px;padding:2px 7px;cursor:pointer;background:#3b82f6;color:#fff">−</button>
-    <button id="amCl" title="Close" style="border:0;border-radius:6px;padding:2px 7px;cursor:pointer;background:#dc2626;color:#fff">✕</button>
-  </div>
-</div>
-<div id="amTabs" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:6px 8px;border-bottom:1px solid rgba(148,163,184,.25)">
-  <button data-t="clip" class="amTab" style="padding:5px;border:0;border-radius:6px;cursor:pointer;font-weight:700">Quick</button>
-  <button data-t="area" class="amTab" style="padding:5px;border:0;border-radius:6px;cursor:pointer;font-weight:700">Area/Bank</button>
-  <button data-t="steps" class="amTab" style="padding:5px;border:0;border-radius:6px;cursor:pointer;font-weight:700">Steps</button>
-</div>
-<div id="amBd" style="padding:8px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px">
-  <div id="t-clip" style="display:flex;flex-direction:column;gap:5px">
-    <button id="amAuto" style="background:#16a34a;color:#fff;border:0;padding:8px;border-radius:7px;font-weight:700;cursor:pointer">Auto-Fill Current Step</button>
-    <textarea id="clip" rows="4" placeholder="কপি করা টেক্সট পেস্ট করুন..." style="width:100%;padding:6px;border-radius:6px;border:1px solid #64748b"></textarea>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
-      <button id="amParse" style="background:#0284c7;color:#fff;border:0;padding:6px;border-radius:6px;cursor:pointer">Parse & Fill</button>
-      <button id="amClear" style="background:#475569;color:#fff;border:0;padding:6px;border-radius:6px;cursor:pointer">Clear</button>
-    </div>
-    <input id="bn" placeholder="বাংলা নাম" style="padding:5px;border-radius:6px;border:1px solid #64748b">
-    <input id="en" placeholder="ইংরেজি নাম" style="padding:5px;border-radius:6px;border:1px solid #64748b">
-    <input id="nid" placeholder="NID (খালি থাকলে বসবে)" style="padding:5px;border-radius:6px;border:1px solid #64748b">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-      <input id="faBn" placeholder="পিতা (বাংলা)" style="padding:5px;border-radius:6px;border:1px solid #64748b">
-      <input id="moBn" placeholder="মাতা (বাংলা)" style="padding:5px;border-radius:6px;border:1px solid #64748b">
-    </div>
-    <input id="mob" placeholder="মোবাইল নম্বর" style="padding:5px;border-radius:6px;border:1px solid #64748b">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
-      <select id="mar" style="padding:5px;border-radius:6px"><option>বিবাহিত</option><option>অবিবাহিত</option></select>
-      <select id="rel" style="padding:5px;border-radius:6px"><option>ইসলাম</option><option>হিন্দু</option></select>
-    </div>
-  </div>
-  <div id="t-area" style="display:none;flex-direction:column;gap:5px">
-    <select id="ward" style="padding:6px;border-radius:6px">${[...Array(9)].map((_,i)=>`<option>ওয়ার্ড নং ০${i+1}</option>`).join('')}</select>
-    <input id="post" placeholder="পোস্ট কোড (2270)" style="padding:6px;border-radius:6px;border:1px solid #64748b">
-    <input id="addr" placeholder="গ্রাম/বাড়ি নং" style="padding:6px;border-radius:6px;border:1px solid #64748b">
-    <input id="own" placeholder="মালিকানা (নিজ)" style="padding:6px;border-radius:6px;border:1px solid #64748b">
-    <input id="bank" placeholder="ব্যাংক (সোনালী ব্যাংক)" style="padding:6px;border-radius:6px;border:1px solid #64748b">
-    <input id="branch" placeholder="শাখা (গৌরীপুর শাখা)" style="padding:6px;border-radius:6px;border:1px solid #64748b">
-    <button id="amApplyArea" style="background:#0d9488;color:#fff;border:0;padding:7px;border-radius:7px;font-weight:700;cursor:pointer">Apply Step 4 & 6</button>
-  </div>
-  <div id="t-steps" style="display:none;flex-direction:column;gap:5px">
-    <textarea id="members" rows="4" placeholder="সদস্য লিস্ট (যেমন: মেয়ে ১৬, ছেলে ৪)" style="width:100%;padding:6px;border-radius:6px;border:1px solid #64748b"></textarea>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
-      <button id="s1" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 1</button>
-      <button id="s2" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 2</button>
-      <button id="s4" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 4</button>
-      <button id="s5" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 5</button>
-      <button id="s6" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 6</button>
-      <button id="s7" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 7</button>
-      <button id="s8" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 8</button>
-      <button id="s9" style="padding:6px;border:0;border-radius:6px;background:#2563eb;color:#fff;cursor:pointer">Step 9 (2500)</button>
-    </div>
-  </div>
-  <button id="amSave" style="background:#f59e0b;color:#111;border:0;padding:7px;border-radius:7px;font-weight:700;cursor:pointer">Save Local</button>
-</div>
-<div id="amSt" style="padding:5px 8px;font-size:11px;border-top:1px solid rgba(148,163,184,.25)">AL MUHID প্রস্তুত</div>`;
-document.body.appendChild(dock);
-
-const applyTheme=dark=>{
-  localStorage[TK]=dark?'1':'0';
-  dock.style.background=dark?'#0b1120':'#f8fafc';
-  dock.style.color=dark?'#e2e8f0':'#0f172a';
-  dock.style.border=dark?'1px solid #334155':'1px solid #cbd5e1';
-  dock.querySelectorAll('input,select,textarea').forEach(i=>{
-    i.style.background=dark?'#1e293b':'#fff';
-    i.style.color=dark?'#f8fafc':'#0f172a';
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    root.style.left = `${e.clientX - dx}px`;
+    root.style.top = `${e.clientY - dy}px`;
+    root.style.right = 'auto';
   });
-};
-applyTheme(localStorage[TK]!=='0');
+  document.addEventListener('mouseup', () => { dragging = false; });
 
-const syncInputs=()=>{const c=ld();for(const k in c){const i=dock.querySelector('#'+k);if(i)i.value=c[k];}};
-const collectSave=()=>{const c=ld();for(const k in c){const i=dock.querySelector('#'+k);if(i)c[k]=i.value.trim();}sv(c);return c;};
-syncInputs();
+  const mainV = document.getElementById('am-main');
+  const setV = document.getElementById('am-settings');
 
-dock.querySelectorAll('.amTab').forEach(b=>b.onclick=()=>{
-  const t=b.dataset.t;
-  ['clip','area','steps'].forEach(x=>dock.querySelector('#t-'+x).style.display=x===t?'flex':'none');
-});
-dock.querySelector('#amAuto').onclick=autoDetectFill;
-dock.querySelector('#amParse').onclick=()=>{
-  const p=parseClip(dock.querySelector('#clip').value);
-  const c=collectSave();Object.assign(c,p);sv(c);syncInputs();
-  fillStep1(c);fillStep2(c);status('ক্লিপবোর্ড পার্স ও ফিল সম্পন্ন');
-};
-dock.querySelector('#amClear').onclick=()=>{dock.querySelector('#clip').value='';status('ক্লিয়ার হয়েছে');};
-dock.querySelector('#amApplyArea').onclick=()=>{const c=collectSave();fillStep4(c);fillStep6(c);status('ধাপ ৪ ও ৬ প্রয়োগ হয়েছে');};
-dock.querySelector('#amSave').onclick=()=>{collectSave();status('লোকাল সেটিংস সংরক্ষিত');};
+  document.getElementById('am-btn-close').onclick = () => root.remove();
+  document.getElementById('am-btn-min').onclick = () => {
+    const hidden = mainV.classList.contains('am-hide') && setV.classList.contains('am-hide');
+    if (hidden) mainV.classList.remove('am-hide');
+    else { mainV.classList.add('am-hide'); setV.classList.add('am-hide'); }
+  };
+  document.getElementById('am-btn-set').onclick = () => {
+    mainV.classList.toggle('am-hide');
+    setV.classList.toggle('am-hide');
+  };
+  document.getElementById('am-back').onclick = () => {
+    setV.classList.add('am-hide');
+    mainV.classList.remove('am-hide');
+  };
 
-dock.querySelector('#s1').onclick=()=>{fillStep1(collectSave());status('ধাপ ১ সম্পন্ন');};
-dock.querySelector('#s2').onclick=()=>{fillStep2(collectSave());status('ধাপ ২ সম্পন্ন');};
-dock.querySelector('#s4').onclick=()=>{fillStep4(collectSave());status('ধাপ ৪ সম্পন্ন');};
-dock.querySelector('#s5').onclick=()=>{fillStep5();status('ধাপ ৫ সম্পন্ন');};
-dock.querySelector('#s6').onclick=()=>{fillStep6(collectSave());status('ধাপ ৬ সম্পন্ন');};
-dock.querySelector('#s7').onclick=()=>{fillStep7();status('ধাপ ৭ সম্পন্ন');};
-dock.querySelector('#s8').onclick=()=>{fillStep8(collectSave());status('ধাপ ৮ সম্পন্ন');};
-dock.querySelector('#s9').onclick=()=>{fillStep9();status('ধাপ ৯ সম্পন্ন');};
+  document.getElementById('am-t-oled').onclick = () => { cfg.theme = 'oled'; root.className = 'theme-oled'; saveCfg(cfg); };
+  document.getElementById('am-t-sage').onclick = () => { cfg.theme = 'sage'; root.className = 'theme-sage'; saveCfg(cfg); };
 
-dock.querySelector('#amTh').onclick=()=>applyTheme(localStorage[TK]==='0');
-let big=0;dock.querySelector('#amSz').onclick=()=>{big=!big;dock.style.width=big?'480px':'340px';dock.style.height=big?'630px':'460px';};
-let min=0;dock.querySelector('#amMn').onclick=()=>{min=!min;dock.querySelector('#amBd').style.display=min?'none':'flex';dock.querySelector('#amTabs').style.display=min?'none':'grid';dock.style.height=min?'44px':'460px';};
-dock.querySelector('#amCl').onclick=()=>dock.style.display='none';
+  document.getElementById('am-save').onclick = () => {
+    cfg.postCode = document.getElementById('am-c-post').value.trim();
+    cfg.village = document.getElementById('am-c-vil').value.trim();
+    cfg.ward = document.getElementById('am-c-ward').value.trim();
+    cfg.bankBranch = document.getElementById('am-c-br').value.trim();
+    cfg.useFood = document.getElementById('am-c-food').value.trim() || '0';
+    cfg.useMedical = document.getElementById('am-c-med').value.trim() || '0';
+    cfg.useEdu = document.getElementById('am-c-edu').value.trim() || '0';
+    saveCfg(cfg);
+    setStatus('সেটিংস সেভ হয়েছে!');
+    setV.classList.add('am-hide');
+    mainV.classList.remove('am-hide');
+  };
 
-let drag=0,dx=0,dy=0;const hd=dock.querySelector('#amHd');
-hd.onmousedown=e=>{drag=1;dx=e.clientX-dock.offsetLeft;dy=e.clientY-dock.offsetTop;};
-document.onmousemove=e=>{if(!drag)return;dock.style.left=Math.max(0,e.clientX-dx)+'px';dock.style.top=Math.max(0,e.clientY-dy)+'px';dock.style.right='auto';dock.style.bottom='auto';};
-document.onmouseup=()=>drag=0;
+  document.getElementById('am-copy-p').onclick = async () => {
+    await navigator.clipboard.writeText(GEMINI_PROMPT);
+    setStatus('Prompt কপি হয়েছে!');
+  };
+  document.getElementById('am-paste').onclick = async () => {
+    try {
+      document.getElementById('am-raw').value = await navigator.clipboard.readText();
+      setStatus('টেক্সট পেস্ট হয়েছে');
+    } catch { setStatus('পেস্ট অনুমতি দিন'); }
+  };
+  document.getElementById('am-clear').onclick = () => {
+    document.getElementById('am-raw').value = '';
+    setStatus('ক্লিয়ার হয়েছে');
+  };
+// ================= প্যানেলভিত্তিক অটোফিল লজিক =================
+  async function fillPanel1() {
+    const d = parseText(document.getElementById('am-raw').value);
+    if (d.nameBn) setVal(document.getElementById('input-105'), d.nameBn);
+    if (d.nameEn) setVal(document.getElementById('input-107'), d.nameEn);
+    if (d.nid) setVal(document.getElementById('input-109'), d.nid);
+    if (d.dob) setVal(document.getElementById('input-115'), d.dob);
+    setStatus(`প্যানেল ১: ${d.nameEn || d.nameBn || 'ফিল হয়েছে'}`);
+  }
+
+  async function fillPanel2() {
+    const d = parseText(document.getElementById('am-raw').value);
+    if (d.fatherBn) setVal(document.getElementById('input-132'), d.fatherBn);
+    if (d.motherBn) setVal(document.getElementById('input-136'), d.motherBn);
+    if (d.mobile) setVal(document.getElementById('input-140'), d.mobile);
+    setStatus('প্যানেল ২: ব্যক্তিগত তথ্য ফিল হয়েছে');
+  }
+
+  async function fillPanel4() {
+    if (cfg.ward) await selectVuetify('input-462', cfg.ward);
+    if (cfg.postCode) setVal(document.getElementById('input-202'), cfg.postCode);
+    if (cfg.village) setVal(document.getElementById('input-206'), cfg.village);
+    if (cfg.sameAddress) setCheck('input-208', true);
+    else {
+      if (cfg.postCode) setVal(document.getElementById('input-225'), cfg.postCode);
+      if (cfg.village) setVal(document.getElementById('input-229'), cfg.village);
+    }
+    setStatus('প্যানেল ৪: যোগাযোগের ঠিকানা ফিল হয়েছে');
+  }
+
+  async function fillPanel5() {
+    if (cfg.bankBranch) {
+      const ok = await selectVuetify('input-250', cfg.bankBranch);
+      setStatus(ok ? `ব্যাংক শাখা: ${cfg.bankBranch}` : 'ব্যাংক শাখার ড্রপডাউন মেলেনি');
+    }
+  }
+
+  function fillPanel9() {
+    const map = [
+      ['input-421', cfg.useFood],
+      ['input-422', cfg.useMedical],
+      ['input-423', cfg.useEdu],
+      ['input-424', cfg.useHouse],
+      ['input-425', cfg.useCloth],
+      ['input-426', cfg.useIncome],
+      ['input-427', cfg.useSaving],
+      ['input-428', cfg.useLoan],
+      ['input-429', cfg.useOther],
+    ];
+    let total = 0;
+    map.forEach(([id, v]) => {
+      const n = Math.max(0, parseInt(v || '0', 10));
+      if (total + n <= 2500) {
+        setVal(document.getElementById(id), n);
+        total += n;
+      } else {
+        setVal(document.getElementById(id), 0);
+      }
+    });
+    setStatus(`প্যানেল ৯: মোট ${total} টাকা ফিল হয়েছে`);
+  }
+
+  function fillPanel11() {
+    setCheck('input-446', true);
+    setStatus('প্যানেল ১১: সম্মতি ও ঘোষণা চেক হয়েছে');
+  }
+
+  document.getElementById('am-p1').onclick = fillPanel1;
+  document.getElementById('am-p2').onclick = fillPanel2;
+  document.getElementById('am-p4').onclick = fillPanel4;
+  document.getElementById('am-p5').onclick = fillPanel5;
+  document.getElementById('am-p9').onclick = fillPanel9;
+  document.getElementById('am-p11').onclick = fillPanel11;
+
+  document.getElementById('am-fill-all').onclick = async () => {
+    await fillPanel1();
+    await fillPanel2();
+    await fillPanel4();
+    await fillPanel5();
+    fillPanel9();
+    fillPanel11();
+    setStatus('সব ভিজিবল প্যানেল অটোফিল সম্পন্ন!');
+  };
 })();
+
+
